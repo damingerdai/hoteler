@@ -22,4 +22,17 @@ public interface IRoomDao {
     List<Room> list(Room room, Pageable pageable, Sortable sortable) throws HotelerException;
 
     List<Room> list();
+
+    /**
+     * 清除指定分组下所有房间的分组关联（{@code rooms.group_id = NULL}），房间本身不删除。
+     *
+     * @param groupId 分组 ID
+     * @param operator 当前操作人，可为 {@code null}
+     * @return 受影响行数
+     */
+    int clearGroupByGroupId(String groupId, String operator);
+
+    default int clearGroupByGroupId(String groupId) {
+        return this.clearGroupByGroupId(groupId, null);
+    }
 }

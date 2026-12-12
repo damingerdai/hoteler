@@ -13,4 +13,6 @@ public final class RoomGroupErrorCodeConstants {
     public static final int GET_ROOM_GROUP_ERROR_CODE = 1000003;
 
     public static final int ROOM_GROUP_ERROR_NOT_FOUND_CODE = 1000004;
+
+    public static final int DELETE_ROOM_GROUP_ERROR_CODE = 1000005;
 }

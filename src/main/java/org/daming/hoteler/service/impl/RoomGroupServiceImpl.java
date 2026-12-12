@@ -100,7 +100,23 @@ public class RoomGroupServiceImpl implements IRoomGroupService {
     @Override
     @Transactional
     public void delete(String groupId, String operator) throws HotelerException {
-        throw new RuntimeException("fail to delete group id");
+        this.roomGroupDao.get(groupId)
+                .orElseThrow(() -> this.errorService.createHotelerException(RoomGroupErrorCodeConstants.ROOM_GROUP_ERROR_NOT_FOUND_CODE));
+        try {
+            // 软删除分组前，先解除其下房间的分组关联（房间本身保留）
+            this.roomDao.clearGroupByGroupId(groupId, operator);
+            int affected = this.roomGroupDao.delete(groupId, operator);
+            if (affected == 0) {
+                // 并发下可能已被软删除，兜底
+                LoggerManager.getCommonLogger().error("room group not found or deleted: " + groupId);
+                throw this.errorService.createHotelerException(RoomGroupErrorCodeConstants.ROOM_GROUP_ERROR_NOT_FOUND_CODE);
+            }
+        } catch (HotelerException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            LoggerManager.getCommonLogger().error("fail to delete room group", ex);
+            throw this.errorService.createHotelerException(RoomGroupErrorCodeConstants.DELETE_ROOM_GROUP_ERROR_CODE, ex);
+        }
     }
 
     @Override

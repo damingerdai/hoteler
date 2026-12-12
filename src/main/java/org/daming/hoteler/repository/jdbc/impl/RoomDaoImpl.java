@@ -28,6 +28,8 @@ import java.util.Objects;
 @Repository
 public class RoomDaoImpl implements IRoomDao {
 
+    private static final String DEFAULT_OPERATOR = "system";
+
     private JdbcTemplate jdbcTemplate;
     private IErrorService errorService;
 
@@ -122,6 +124,26 @@ public class RoomDaoImpl implements IRoomDao {
             SqlLoggerUtil.logSql(sql, null, Duration.between(in, Instant.now()));
         }
 
+    }
+
+    @Override
+    public int clearGroupByGroupId(String groupId, String operator) {
+        var in = Instant.now();
+        var sql = """
+            UPDATE rooms
+            SET group_id = NULL, update_dt = now(), update_user = ?
+            WHERE group_id = ?::uuid AND deleted_at IS NULL
+        """;
+        var defaultOperator = Objects.requireNonNullElse(operator, DEFAULT_OPERATOR);
+        var params = new Object[] { defaultOperator, groupId };
+        try {
+            return this.jdbcTemplate.update(sql, params);
+        } catch (Exception ex) {
+            SqlLoggerUtil.logSqlException(sql, params, ex);
+            throw this.errorService.createSqlHotelerException(ex, sql);
+        } finally {
+            SqlLoggerUtil.logSql(sql, params, Duration.between(in, Instant.now()));
+        }
     }
 
     private Room convertRoomFromResultSet(ResultSet rs) throws SQLException {
