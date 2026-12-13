@@ -23,7 +23,7 @@ plugins {
 }
 
 group = 'org.daming'
-version = '0.0.7'
+version = '0.0.8'
 def jsonwebtokenVersion = "0.13.0"
 
 java {

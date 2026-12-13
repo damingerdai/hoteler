@@ -1,3 +1,50 @@
+## [0.0.8] - 2026-12-13
+
+### 🚀 Features
+
+- Added room group management feature (#1465)
+- *(room-group)* Add update room group endpoint and service logic (#1469)
+- *(room-group)* Support paginated listing of room groups with active room count (#1472)
+- Add delete room group endpoint (#1484)
+- Enforce unique (type, code) when creating (#1485)
+
+### 🐛 Bug Fixes
+
+- *(helm)* Store JWT signing key in a Secret
+- *(helm)* Inject redis and datasource passwords from a Secret
+- *(helm)* Quote config values and roll pods when config changes
+- *(helm)* Add startup, readiness and liveness probes
+- *(helm)* Let HPA own replicas and disable it by default
+- *(helm)* Prefix resource names with the release name
+- *(helm)* Correct chart packaging and installation configuration
+- *(deps)* Update dependency org.postgresql:postgresql to v42.7.15 (#1470)
+- *(deps)* Update module charm.land/bubbletea/v2 to v2.3.0 (#1473)
+- *(deps)* Update flyway to v13.14.0 (#1480)
+- *(deps)* Update dependency org.glassfish.jaxb:jaxb-runtime to v4.0.10 (#1481)
+- *(deps)* Update dependency jakarta.xml.bind:jakarta.xml.bind-api to v4.0.6 (#1478)
+
+### 📚 Documentation
+
+- *(helm)* Track remaining chart improvements in TODO
+- Rewrite README as architecture overview and contribution guide
+- Rewrite README as architecture overview and contribution guide
+
+### 🚜 Refactor
+
+- *(job)* Replace deprecated RestTemplate with RestClient in PingJob
+
+### ⚙️ Miscellaneous Tasks
+
+- *(helm)* Use hoteler-api 0.0.7 images by default
+- *(helm)* Align chart version to 0.0.6 for release
+- *(scripts)* Tag the full image for v0.0.7
+- Initialize and update frontend submodule before image build
+- Use RELEASE_TOKEN to push chart into ghrc.io repo
+- Avoid SSH fetch when verifying frontend submodule
+
+### 💼 Other
+
+- *(gradle)* Reorder Maven repositories and comment out unused repos
 ## [0.0.7] - 2026-11-21
 
 ### 🐛 Bug Fixes
@@ -10,6 +57,7 @@
 ### ⚙️ Miscellaneous Tasks
 
 - Initialize and update frontend submodule before image build
+- *(release)* V0.0.7
 ## [0.0.6] - 2026-11-19
 
 ### 🚀 Features
