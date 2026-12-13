@@ -17,6 +17,7 @@ import org.daming.hoteler.repository.jdbc.IRoomGroupDao;
 import org.daming.hoteler.service.IErrorService;
 import org.daming.hoteler.service.IRoomGroupService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,15 +48,15 @@ public class RoomGroupServiceImpl implements IRoomGroupService {
         if (request.getName() == null || request.getName().isBlank()) {
             throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "name is required");
         }
+        var type = this.toRoomGroupType(request.getType());
 
-        // TODO: 业务唯一性校验（若产品要求 (type, code) 唯一）
-        // if (roomGroupDao.existsByTypeAndCode(request.getType(), request.getCode())) {
-        //     throw new HotelerException(ErrorCodeConstants.CONFLICT,
-        //             "room group code already exists: " + request.getCode());
-        // }
+        // (type, code) 业务唯一性校验：软删除后允许复用相同编码
+        if (this.roomGroupDao.existsByTypeAndCode(type, request.getCode())) {
+            throw this.duplicateCodeException(request.getCode());
+        }
         try {
             var group = new RoomGroup();
-            group.setType(RoomGroupType.fromCode(request.getType()));
+            group.setType(type);
             group.setCode(request.getCode());
             group.setName(request.getName());
             if (Objects.nonNull(request.getSortOrder())) {
@@ -65,6 +66,10 @@ public class RoomGroupServiceImpl implements IRoomGroupService {
             group.setId(groupId);
             return group;
         } catch (Exception ex) {
+            // 并发的创建请求可能同时通过前置校验，最终由唯一索引兜底
+            if (this.isDuplicateKey(ex)) {
+                throw this.duplicateCodeException(request.getCode());
+            }
             LoggerManager.getCommonLogger().error("fail to create room group", ex);
             throw this.errorService.createHotelerException(RoomGroupErrorCodeConstants.CREATE_ROOM_GROUP_ERROR_CODE, ex);
         }
@@ -154,5 +159,30 @@ public class RoomGroupServiceImpl implements IRoomGroupService {
     public RoomGroupServiceImpl(IRoomGroupDao roomGroupDao, IRoomDao roomDao) {
         this.roomGroupDao = roomGroupDao;
         this.roomDao = roomDao;
+    }
+
+    private RoomGroupType toRoomGroupType(String value) {
+        try {
+            return RoomGroupType.fromCode(value);
+        } catch (IllegalArgumentException ex) {
+            throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE,
+                    "type is invalid: " + value);
+        }
+    }
+
+    private HotelerException duplicateCodeException(String code) {
+        return this.errorService.createHotelerException(
+                RoomGroupErrorCodeConstants.ROOM_GROUP_CODE_ALREADY_EXISTS_CODE, code);
+    }
+
+    private boolean isDuplicateKey(Throwable throwable) {
+        var cause = throwable;
+        while (cause != null) {
+            if (cause instanceof DuplicateKeyException) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+        return false;
     }
 }

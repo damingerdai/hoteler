@@ -15,10 +15,12 @@ import java.util.List;
 public interface IRoomGroupService {
 
     /**
-     * 创建分组。id 由服务端生成，active 默认 true。
+     * 创建分组。id 由服务端生成，active 默认 false（需随后显式启用）。
+     *
+     * <p>{@code (type, code)} 在未删除的分组中必须唯一；软删除后相同编码可以复用。</p>
      *
      * @throws HotelerException
-     *         当 type/code 重复（若业务要求唯一）或参数非法时
+     *         当 (type, code) 已存在或参数非法时
      */
     RoomGroup create(CreateRoomGroupRequest request, String operator) throws HotelerException;
 

@@ -60,3 +60,5 @@ errors:
     message: "Room group not found"
   - code: 1000005
     message: "Failed to delete room group"
+  - code: 1000006
+    message: "Room group code already exists: %s"

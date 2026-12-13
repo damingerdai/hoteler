@@ -1,8 +1,11 @@
 package org.daming.hoteler.service.impl;
 
 import org.daming.hoteler.base.exceptions.HotelerException;
+import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.constants.RoomGroupErrorCodeConstants;
 import org.daming.hoteler.pojo.RoomGroup;
+import org.daming.hoteler.pojo.enums.RoomGroupType;
+import org.daming.hoteler.pojo.request.CreateRoomGroupRequest;
 import org.daming.hoteler.repository.jdbc.IRoomDao;
 import org.daming.hoteler.repository.jdbc.IRoomGroupDao;
 import org.daming.hoteler.service.IErrorService;
@@ -11,11 +14,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,6 +50,64 @@ class RoomGroupServiceImplTest {
     void setUp() {
         this.roomGroupService = new RoomGroupServiceImpl(roomGroupDao, roomDao);
         this.roomGroupService.setErrorService(errorService);
+    }
+
+    @Test
+    void createShouldThrowWhenTypeAndCodeAlreadyExists() {
+        var duplicate = new HotelerException(RoomGroupErrorCodeConstants.ROOM_GROUP_CODE_ALREADY_EXISTS_CODE, "duplicate");
+        var request = new CreateRoomGroupRequest("FLOOR", "F1", "1F", 1);
+        when(this.roomGroupDao.existsByTypeAndCode(RoomGroupType.FLOOR, "F1")).thenReturn(true);
+        when(this.errorService.createHotelerException(
+                RoomGroupErrorCodeConstants.ROOM_GROUP_CODE_ALREADY_EXISTS_CODE, "F1")).thenReturn(duplicate);
+
+        var thrown = assertThrows(HotelerException.class, () -> this.roomGroupService.create(request, OPERATOR));
+
+        assertSame(duplicate, thrown);
+        verify(this.roomGroupDao, never()).create(any(RoomGroup.class), any());
+    }
+
+    @Test
+    void createShouldThrowWhenTypeIsInvalid() {
+        var badRequest = new HotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "bad request");
+        var request = new CreateRoomGroupRequest("NOT_A_TYPE", "F1", "1F", 1);
+        when(this.errorService.createHotelerException(
+                ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "type is invalid: NOT_A_TYPE")).thenReturn(badRequest);
+
+        var thrown = assertThrows(HotelerException.class, () -> this.roomGroupService.create(request, OPERATOR));
+
+        assertSame(badRequest, thrown);
+        verifyNoInteractions(this.roomGroupDao);
+    }
+
+    @Test
+    void createShouldPersistWhenTypeAndCodeIsUnique() {
+        var request = new CreateRoomGroupRequest("floor", "F1", "1F", 1);
+        when(this.roomGroupDao.existsByTypeAndCode(RoomGroupType.FLOOR, "F1")).thenReturn(false);
+        when(this.roomGroupDao.create(any(RoomGroup.class), any())).thenReturn(GROUP_ID);
+
+        var created = this.roomGroupService.create(request, OPERATOR);
+
+        assertEquals(GROUP_ID, created.getId());
+        assertEquals(RoomGroupType.FLOOR, created.getType());
+        assertEquals("F1", created.getCode());
+        assertEquals("1F", created.getName());
+        assertEquals(1, created.getSortOrder());
+        assertFalse(created.isActive());
+    }
+
+    @Test
+    void createShouldMapDuplicateKeyToDuplicateCodeError() {
+        var duplicate = new HotelerException(RoomGroupErrorCodeConstants.ROOM_GROUP_CODE_ALREADY_EXISTS_CODE, "duplicate");
+        var request = new CreateRoomGroupRequest("FLOOR", "F1", "1F", 1);
+        when(this.roomGroupDao.existsByTypeAndCode(RoomGroupType.FLOOR, "F1")).thenReturn(false);
+        when(this.roomGroupDao.create(any(RoomGroup.class), any()))
+                .thenThrow(new DuplicateKeyException("uq_room_groups_type_code"));
+        when(this.errorService.createHotelerException(
+                RoomGroupErrorCodeConstants.ROOM_GROUP_CODE_ALREADY_EXISTS_CODE, "F1")).thenReturn(duplicate);
+
+        var thrown = assertThrows(HotelerException.class, () -> this.roomGroupService.create(request, OPERATOR));
+
+        assertSame(duplicate, thrown);
     }
 
     @Test
