@@ -58,3 +58,5 @@ errors:
     message: "Failed to retrieve room group"
   - code: 1000004
     message: "Room group not found"
+  - code: 1000005
+    message: "Failed to delete room group"

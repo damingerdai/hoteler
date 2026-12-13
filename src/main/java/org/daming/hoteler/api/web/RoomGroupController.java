@@ -6,10 +6,10 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.daming.hoteler.base.context.ThreadLocalContextHolder;
+import org.daming.hoteler.base.exceptions.HotelerException;
 import org.daming.hoteler.base.logger.LoggerManager;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
@@ -18,11 +18,13 @@ import org.daming.hoteler.pojo.RoomGroupWithCountRow;
 import org.daming.hoteler.pojo.enums.RoomGroupType;
 import org.daming.hoteler.pojo.request.CreateRoomGroupRequest;
 import org.daming.hoteler.pojo.request.UpdateRoomGroupRequest;
+import org.daming.hoteler.pojo.response.CommonResponse;
 import org.daming.hoteler.pojo.response.DataResponse;
 import org.daming.hoteler.pojo.response.ListPageResponse;
 import org.daming.hoteler.service.IErrorService;
 import org.daming.hoteler.service.IRoomGroupService;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -165,6 +167,56 @@ public class RoomGroupController {
         }
     }
 
+
+    @Operation(
+            summary = "删除房型分组",
+            description = "根据房型分组 ID 删除指定的房型分组，操作人取自当前登录上下文"
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "删除成功",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = CommonResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "路径参数不合法或无操作权限",
+                    content = @Content(mediaType = "application/json")
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "未登录或登录态已失效",
+                    content = @Content(mediaType = "application/json")
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "房型分组不存在",
+                    content = @Content(mediaType = "application/json")
+            )
+    })
+    @DeleteMapping("/{id}")
+    public CommonResponse delete(
+            @Parameter(description = "房型分组 ID", required = true)
+            @PathVariable("id") String groupId) {
+        var context = ThreadLocalContextHolder.get();
+        try {
+            var user = context.getUser();
+            if (Objects.isNull(user)) {
+                throw this.errorService.createHotelerException(ErrorCodeConstants.UNAUTHORIZED_ERROR_CODE);
+            }
+            this.roomGroupService.delete(groupId, user.getId());
+            return new CommonResponse();
+        } catch (HotelerException ex) {
+            LoggerManager.getApiLogger().error("fail to delete room group", ex);
+            throw ex;
+        } catch (Exception ex) {
+            LoggerManager.getApiLogger().error("fail to delete room group", ex);
+            throw errorService.createHotelerException(ErrorCodeConstants.SYSTEM_ERROR_CODEE, ex.getMessage(), ex);
+        }
+    }
 
     @Operation(
             summary = "分页查询房型分组列表",
