@@ -235,10 +235,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          git submodule sync --recursive
-          git submodule update --init --recursive
-          git submodule update --remote --recursive
-          git submodule status
+          git submodule status --recursive
           git -C src/main/angular rev-parse HEAD
           ls -la src/main/angular/
           test -f src/main/angular/package.json
