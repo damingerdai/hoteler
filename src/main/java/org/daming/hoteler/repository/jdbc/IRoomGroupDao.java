@@ -81,6 +81,19 @@ public interface IRoomGroupDao {
     Optional<RoomGroupRow> getRow(String groupId);
 
     /**
+     * 判断未删除的分组中是否已存在相同的 {@code (type, code)} 组合。
+     *
+     * <p>只统计未软删除的数据，因此软删除后相同的 {@code (type, code)} 可以再次创建。
+     * 本方法用于创建前的业务校验；并发场景由 {@code uq_room_groups_type_code}
+     * 唯一索引兜底。</p>
+     *
+     * @param type 分组类型，不可为 {@code null}
+     * @param code 分组编码，不可为 {@code null}
+     * @return 已存在时返回 {@code true}
+     */
+    boolean existsByTypeAndCode(RoomGroupType type, String code);
+
+    /**
      * 按条件查询未删除的分组列表。
      *
      * @param type   类型过滤，可为 {@code null}

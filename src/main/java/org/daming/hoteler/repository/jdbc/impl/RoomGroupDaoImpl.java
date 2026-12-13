@@ -170,6 +170,28 @@ public class RoomGroupDaoImpl extends AbstractBaseDao<RoomGroup> implements IRoo
     }
 
     @Override
+    public boolean existsByTypeAndCode(RoomGroupType type, String code) {
+        var in = Instant.now();
+        var sql = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM room_groups
+                WHERE type = ? AND code = ? AND deleted_at IS NULL
+            )
+        """;
+        var params = new Object[] { RoomGroupConverter.toDbValue(type), code };
+        try {
+            var exists = this.getJdbcTemplate().queryForObject(sql, Boolean.class, params);
+            return Boolean.TRUE.equals(exists);
+        } catch (Exception ex) {
+            SqlLoggerUtil.logSqlException(sql, params, ex);
+            throw this.errorService.createHotelerException(ErrorCodeConstants.SQL_ERROR_CODE, new Object[] { sql }, ex);
+        } finally {
+            SqlLoggerUtil.logSql(sql, params, Duration.between(in, Instant.now()));
+        }
+    }
+
+    @Override
     public List<RoomGroup> list(RoomGroupType type, Boolean active) {
         var in = Instant.now();
         var sqlBuilder = new StringBuilder("SELECT id, type, code, name, sort_order, active FROM room_groups WHERE deleted_at IS NULL");

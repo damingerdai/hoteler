@@ -13,7 +13,6 @@ import org.daming.hoteler.base.exceptions.HotelerException;
 import org.daming.hoteler.base.logger.LoggerManager;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
-import org.daming.hoteler.pojo.RoomGroup;
 import org.daming.hoteler.pojo.RoomGroupWithCountRow;
 import org.daming.hoteler.pojo.enums.RoomGroupType;
 import org.daming.hoteler.pojo.request.CreateRoomGroupRequest;
@@ -65,6 +64,11 @@ public class RoomGroupController {
                     content = @Content(mediaType = "application/json")
             ),
             @ApiResponse(
+                    responseCode = "409",
+                    description = "相同类型下已存在相同编码的分组",
+                    content = @Content(mediaType = "application/json")
+            ),
+            @ApiResponse(
                     responseCode = "401",
                     description = "未登录或登录态已失效",
                     content = @Content(mediaType = "application/json")
@@ -78,6 +82,9 @@ public class RoomGroupController {
             var currentUser = context.getUser();
             var group = this.roomGroupService.create(request, currentUser.getId());
             return DataResponse.ok(group);
+        } catch (HotelerException ex) {
+            LoggerManager.getApiLogger().error("fail to create room group", ex);
+            throw ex;
         } catch (Exception ex) {
             LoggerManager.getApiLogger().error("fail to create room group", ex);
             throw this.errorService.createHotelerException(ErrorCodeConstants.SYSTEM_ERROR_CODEE, ex.getMessage(), ex);
@@ -120,6 +127,9 @@ public class RoomGroupController {
             var currentUser = context.getUser();
             var group = this.roomGroupService.update(groupId, request, currentUser.getId());
             return DataResponse.ok(group);
+        } catch (HotelerException ex) {
+            LoggerManager.getApiLogger().error("fail to update room group", ex);
+            throw ex;
         } catch (Exception ex) {
             LoggerManager.getApiLogger().error("fail to update room group", ex);
             throw this.errorService.createHotelerException(ErrorCodeConstants.SYSTEM_ERROR_CODEE, ex.getMessage(), ex);
@@ -161,6 +171,9 @@ public class RoomGroupController {
         try {
             var group = this.roomGroupService.get(groupId);
             return DataResponse.ok(group);
+        } catch (HotelerException ex) {
+            LoggerManager.getApiLogger().error("fail to get room group", ex);
+            throw ex;
         } catch (Exception ex) {
             LoggerManager.getApiLogger().error("fail to get room group", ex);
             throw errorService.createHotelerException(ErrorCodeConstants.SYSTEM_ERROR_CODEE, ex.getMessage(), ex);
@@ -264,6 +277,9 @@ public class RoomGroupController {
             var groups = this.roomGroupService.list(roomGroupType, active, pageable);
             var count = this.roomGroupService.count(roomGroupType, active);
             return new ListPageResponse<RoomGroupWithCountRow>(groups, count);
+        } catch (HotelerException ex) {
+            LoggerManager.getApiLogger().error("fail to list room group", ex);
+            throw ex;
         } catch (Exception ex) {
             LoggerManager.getApiLogger().error("fail to list room group", ex);
             throw errorService.createHotelerException(ErrorCodeConstants.SYSTEM_ERROR_CODEE, ex.getMessage(), ex);
