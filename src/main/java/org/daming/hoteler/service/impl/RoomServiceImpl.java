@@ -91,7 +91,17 @@ public class RoomServiceImpl implements IRoomService {
 
     @Override
     public List<Room> list(Room room, Pageable pageable, Sortable sortable) throws HotelerException {
-        return this.roomDao.list(room, pageable, sortable);
+        return this.roomDao.list(room, null, pageable, sortable);
+    }
+
+    @Override
+    public List<Room> list(Room room, String q, Pageable pageable, Sortable sortable) throws HotelerException {
+        return this.roomDao.list(room, q, pageable, sortable);
+    }
+
+    @Override
+    public int count(Room room, String q) throws HotelerException {
+        return this.roomDao.count(room, q);
     }
 
     @Override

@@ -9,13 +9,18 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.daming.hoteler.base.exceptions.HotelerException;
+import org.daming.hoteler.constants.ErrorCodeConstants;
+import org.daming.hoteler.pojo.Pageable;
 import org.daming.hoteler.pojo.Room;
+import org.daming.hoteler.pojo.Sortable;
 import org.daming.hoteler.pojo.enums.RoomStatus;
 import org.daming.hoteler.pojo.enums.SortType;
 import org.daming.hoteler.pojo.request.CreateRoomRequest;
 import org.daming.hoteler.pojo.request.UpdateRoomRequest;
 import org.daming.hoteler.pojo.response.CommonResponse;
 import org.daming.hoteler.pojo.response.DataResponse;
+import org.daming.hoteler.pojo.response.ListPageResponse;
+import org.daming.hoteler.service.IErrorService;
 import org.daming.hoteler.service.IRoomService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -41,12 +47,15 @@ import java.util.Optional;
 @RequestMapping("api/v1")
 public class RoomController {
 
+    private static final int MAX_PAGE_SIZE = 100;
+
     private IRoomService roomService;
+
+    private IErrorService errorService;
 
     @Operation(
             summary = "创建房间",
-            description = "新增一个房间，初始状态默认为未使用（NoUse），返回新创建的房间 ID",
-            security = { @SecurityRequirement(name = "bearer-key") }
+            description = "新增一个房间，初始状态默认为未使用（NoUse），返回新创建的房间 ID"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "创建成功，返回房间 ID",
@@ -66,8 +75,7 @@ public class RoomController {
 
     @Operation(
             summary = "获取房间详情",
-            description = "根据房间 ID 查询单个房间的详细信息",
-            security = { @SecurityRequirement(name = "bearer-key") }
+            description = "根据房间 ID 查询单个房间的详细信息"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "查询成功",
@@ -85,36 +93,54 @@ public class RoomController {
 
     @Operation(
             summary = "获取房间列表",
-            description = "支持按房间状态过滤及分页、排序查询房间列表",
-            security = { @SecurityRequirement(name = "bearer-key") }
+            description = "支持按房间状态过滤、房间名称模糊查询（q）及分页、排序查询房间列表"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "查询成功",
-                    content = @Content(schema = @Schema(implementation = DataResponse.class)))
+                    content = @Content(schema = @Schema(implementation = ListPageResponse.class))),
+            @ApiResponse(responseCode = "400", description = "查询参数不合法",
+                    content = @Content(schema = @Schema(implementation = CommonResponse.class)))
     })
     @GetMapping("rooms")
-    public CommonResponse list(@Parameter(description = "房间状态筛选（可选）")
-                                   @RequestParam Optional<RoomStatus> status,
-                               @Parameter(description = "页码，从 1 开始", example = "1")
-                                   @RequestParam(required = true, defaultValue = "1") Integer pageNo,
-                               @Parameter(description = "每页条数", example = "10")
-                                   @RequestParam(required = true, defaultValue = "10") Integer pageSize,
-                               @Parameter(description = "排序字段", example = "price")
-                                   @RequestParam(required = false) String orderBy,
-                               @Parameter(description = "排序方式（注意检查默认值是否为合法枚举）", example = "desc")
-                                   @RequestParam(required = false, defaultValue = "desc") SortType sortTypesortType
-                               ) {
+    public ListPageResponse<Room> list(
+            @Parameter(description = "房间状态筛选（可选）")
+            @RequestParam(required = false) Optional<RoomStatus> status,
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(required = false, defaultValue = "1") Integer pageNo,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(required = false, defaultValue = "10") Integer pageSize,
+            @Parameter(description = "排序字段，支持 id、roomname、price、status、create_dt、update_dt", example = "price")
+            @RequestParam(required = false) String orderBy,
+            @Parameter(description = "排序方式（ASC/DESC）", example = "desc")
+            @RequestParam(required = false, defaultValue = "desc") SortType sortType,
+            @Parameter(description = "模糊查询关键字，按房间名称匹配", example = "101")
+            @RequestParam(required = false) String q) {
+        var actualPageNo = Objects.requireNonNullElse(pageNo, 1);
+        var actualPageSize = Objects.requireNonNullElse(pageSize, 10);
+        if (actualPageNo < 1) {
+            throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE,
+                    "pageNo must be greater than or equal to 1");
+        }
+        if (actualPageSize < 1 || actualPageSize > MAX_PAGE_SIZE) {
+            throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE,
+                    "pageSize must be between 1 and " + MAX_PAGE_SIZE);
+        }
 
         var room = new Room();
         status.ifPresent(room::setStatus);
-        var rooms = this.roomService.list(room);
-        return new DataResponse<>(rooms);
+        var pageable = new Pageable(actualPageNo, actualPageSize);
+        var sortable = new Sortable();
+        sortable.setOrderBy(orderBy);
+        sortable.setOrderDir(Objects.requireNonNullElse(sortType, SortType.DESC).name().toLowerCase());
+        var keyword = Objects.nonNull(q) && !q.isBlank() ? q.trim() : null;
+        var rooms = this.roomService.list(room, keyword, pageable, sortable);
+        var count = this.roomService.count(room, keyword);
+        return new ListPageResponse<>(rooms, count);
     }
 
     @Operation(
             summary = "更新房间信息",
-            description = "根据房间 ID 更新房间名称、价格或状态",
-            security = { @SecurityRequirement(name = "bearer-key") }
+            description = "根据房间 ID 更新房间名称、价格或状态"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "更新成功",
@@ -131,8 +157,7 @@ public class RoomController {
 
     @Operation(
             summary = "删除房间",
-            description = "根据房间 ID 删除指定房间",
-            security = { @SecurityRequirement(name = "bearer-key") }
+            description = "根据房间 ID 删除指定房间"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "删除成功",
@@ -147,8 +172,9 @@ public class RoomController {
     }
 
 
-    public RoomController(IRoomService roomService) {
+    public RoomController(IRoomService roomService, IErrorService errorService) {
         super();
         this.roomService = roomService;
+        this.errorService = errorService;
     }
 }

@@ -21,6 +21,10 @@ public interface IRoomDao {
 
     List<Room> list(Room room, Pageable pageable, Sortable sortable) throws HotelerException;
 
+    List<Room> list(Room room, String q, Pageable pageable, Sortable sortable) throws HotelerException;
+
+    int count(Room room, String q) throws HotelerException;
+
     List<Room> list();
 
     /**
