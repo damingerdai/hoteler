@@ -2,10 +2,12 @@ package org.daming.hoteler.repository.jdbc.impl;
 
 import org.daming.hoteler.base.exceptions.HotelerException;
 import org.daming.hoteler.base.logger.SqlLoggerUtil;
+import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
 import org.daming.hoteler.pojo.Room;
 import org.daming.hoteler.pojo.Sortable;
 import org.daming.hoteler.pojo.enums.RoomStatus;
+import org.daming.hoteler.pojo.enums.SortType;
 import org.daming.hoteler.repository.jdbc.IRoomDao;
 import org.daming.hoteler.service.IErrorService;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,6 +19,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -29,6 +33,18 @@ import java.util.Objects;
 public class RoomDaoImpl implements IRoomDao {
 
     private static final String DEFAULT_OPERATOR = "system";
+
+    private static final Map<String, String> ORDER_BY_COLUMNS = Map.ofEntries(
+            Map.entry("id", "id"),
+            Map.entry("roomname", "roomname"),
+            Map.entry("roomName", "roomname"),
+            Map.entry("price", "price"),
+            Map.entry("status", "status"),
+            Map.entry("createDt", "create_dt"),
+            Map.entry("create_dt", "create_dt"),
+            Map.entry("updateDt", "update_dt"),
+            Map.entry("update_dt", "update_dt")
+    );
 
     private JdbcTemplate jdbcTemplate;
     private IErrorService errorService;
@@ -78,36 +94,54 @@ public class RoomDaoImpl implements IRoomDao {
 
     @Override
     public List<Room> list(Room room, Pageable pageable, Sortable sortable) throws HotelerException {
+        return this.list(room, null, pageable, sortable);
+    }
+
+    @Override
+    public List<Room> list(Room room, String q, Pageable pageable, Sortable sortable) throws HotelerException {
         var in = Instant.now();
-        var sql = "select id, roomname, status, price from rooms ";
-        var paramsList = new ArrayList<>();
-        if (Objects.isNull(room)) {
-            sql += " where deleted_at is null";
-        } else {
-            var whereSql = new ArrayList<String>(2);
-            whereSql.add("deleted_at is null");
-            if (Objects.nonNull(room.getStatus())) {
-                whereSql.add(" status = ?");
-                paramsList.add(room.getStatus());
-            }
-            sql += " where " + String.join(" and ", whereSql);
-        }
+        var whereSql = new ArrayList<String>();
+        var paramsList = new ArrayList<Object>();
+        this.appendRoomFilters(whereSql, paramsList, room, q);
+
+        var sqlBuilder = new StringBuilder("select id, roomname, status, price from rooms where ");
+        sqlBuilder.append(String.join(" and ", whereSql));
+        this.appendOrderBy(sqlBuilder, sortable);
         if (Objects.nonNull(pageable)) {
-            sql += " limit  " + pageable.toLimit() +  " offset " + pageable.toOffset();
+            sqlBuilder.append(" limit ? offset ?");
+            paramsList.add(pageable.toLimit());
+            paramsList.add(pageable.toOffset());
         }
-        if (Objects.nonNull(sortable)) {
-            sql += " order by " + sortable.getOrderBy() + " " + sortable.getOrderDir();
-        } else {
-            sql += "order by create_dt desc, update_dt desc";
-        }
+
+        var sql = sqlBuilder.toString();
         var params = paramsList.toArray();
         try {
             return this.jdbcTemplate.query(sql, (rs, i) -> this.convertRoomFromResultSet(rs), params);
         } catch (Exception ex) {
-            SqlLoggerUtil.logSqlException(sql, null, ex);
+            SqlLoggerUtil.logSqlException(sql, params, ex);
             throw this.errorService.createSqlHotelerException(ex, sql);
         } finally {
-            SqlLoggerUtil.logSql(sql, null, Duration.between(in, Instant.now()));
+            SqlLoggerUtil.logSql(sql, params, Duration.between(in, Instant.now()));
+        }
+    }
+
+    @Override
+    public int count(Room room, String q) throws HotelerException {
+        var in = Instant.now();
+        var whereSql = new ArrayList<String>();
+        var paramsList = new ArrayList<Object>();
+        this.appendRoomFilters(whereSql, paramsList, room, q);
+
+        var sql = "select count(*) from rooms where " + String.join(" and ", whereSql);
+        var params = paramsList.toArray();
+        try {
+            var count = this.jdbcTemplate.queryForObject(sql, Integer.class, params);
+            return Objects.requireNonNullElse(count, 0);
+        } catch (Exception ex) {
+            SqlLoggerUtil.logSqlException(sql, params, ex);
+            throw this.errorService.createSqlHotelerException(ex, sql);
+        } finally {
+            SqlLoggerUtil.logSql(sql, params, Duration.between(in, Instant.now()));
         }
     }
 
@@ -144,6 +178,58 @@ public class RoomDaoImpl implements IRoomDao {
         } finally {
             SqlLoggerUtil.logSql(sql, params, Duration.between(in, Instant.now()));
         }
+    }
+
+    private void appendRoomFilters(List<String> whereSql, List<Object> params, Room room, String q) {
+        whereSql.add("deleted_at is null");
+        if (Objects.nonNull(room) && Objects.nonNull(room.getStatus())) {
+            whereSql.add("status = ?");
+            params.add(room.getStatus().getId());
+        }
+        if (Objects.nonNull(q) && !q.isBlank()) {
+            whereSql.add("roomname ilike ? escape '\\'");
+            params.add(this.toLikePattern(q));
+        }
+    }
+
+    private void appendOrderBy(StringBuilder sqlBuilder, Sortable sortable) {
+        String column = null;
+        if (Objects.nonNull(sortable) && Objects.nonNull(sortable.getOrderBy()) && !sortable.getOrderBy().isBlank()) {
+            column = this.resolveOrderByColumn(sortable.getOrderBy());
+        }
+        if (Objects.isNull(column)) {
+            sqlBuilder.append(" order by create_dt desc, update_dt desc");
+            return;
+        }
+        var orderDir = SortType.DESC.name();
+        if (Objects.nonNull(sortable.getOrderDir()) && !sortable.getOrderDir().isBlank()) {
+            try {
+                orderDir = SortType.valueOf(sortable.getOrderDir().trim().toUpperCase(Locale.ROOT)).name();
+            } catch (IllegalArgumentException ex) {
+                orderDir = SortType.DESC.name();
+            }
+        }
+        sqlBuilder.append(" order by ").append(column).append(" ").append(orderDir);
+        if (!"id".equals(column)) {
+            sqlBuilder.append(", id asc");
+        }
+    }
+
+    private String resolveOrderByColumn(String rawOrderBy) {
+        var column = ORDER_BY_COLUMNS.get(rawOrderBy.trim());
+        if (Objects.isNull(column)) {
+            throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE,
+                    "Unsupported order by column: " + rawOrderBy);
+        }
+        return column;
+    }
+
+    private String toLikePattern(String q) {
+        var escaped = q.trim()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 
     private Room convertRoomFromResultSet(ResultSet rs) throws SQLException {
