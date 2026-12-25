@@ -1,0 +1,87 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def useMirror = System.getenv("GRADLE_USE_CN_MIRROR") != "false"
+def allowSpringSnapshots = System.getenv("GRADLE_ALLOW_SPRING_SNAPSHOTS") == "true"
+
+def replaceRepositories = { repoHandler, boolean includePluginPortal = false ->
+    if (!useMirror || repoHandler == null) {
+        return
+    }
+
+    def toRemove = []
+    repoHandler.each { repo ->
+        if (repo instanceof MavenArtifactRepository) {
+            def url = repo.url.toString()
+            def isMavenCentral = url.startsWith("https://repo.maven.apache.org/maven2") ||
+                    url.startsWith("http://repo.maven.apache.org/maven2")
+            def isPluginPortal = url.startsWith("https://plugins.gradle.org/m2")
+            def isSpringRepo = url.contains("repo.spring.io")
+            def isSnapshotOrMilestone = url.contains("/snapshot") || url.contains("/milestone")
+
+            if (isMavenCentral || isPluginPortal || (isSpringRepo && (isSnapshotOrMilestone && !allowSpringSnapshots))) {
+                toRemove << repo
+            }
+        }
+    }
+    toRemove.each { repoHandler.remove(it) }
+
+    repoHandler.maven {
+        name = "AliyunPublic"
+        url = uri("https://maven.aliyun.com/repository/public")
+        metadataSources {
+            mavenPom()
+            artifact()
+            ignoreGradleMetadataRedirection()
+        }
+    }
+    repoHandler.maven {
+        name = "AliyunSpring"
+        url = uri("https://maven.aliyun.com/repository/spring")
+        content {
+            includeGroupByRegex("org\\.springframework.*")
+            includeGroupByRegex("io\\.projectreactor.*")
+        }
+    }
+    repoHandler.maven {
+        name = "AliyunGradlePlugin"
+        url = uri("https://maven.aliyun.com/repository/gradle-plugin")
+    }
+
+    if (includePluginPortal) {
+        repoHandler.gradlePluginPortal()
+    }
+
+    if (allowSpringSnapshots) {
+        repoHandler.maven {
+            name = "SpringReleaseFallback"
+            url = uri("https://repo.spring.io/release")
+            mavenContent {
+                releasesOnly()
+            }
+        }
+    }
+}
+
+gradle.settingsEvaluated { settings ->
+    if (!useMirror) {
+        return
+    }
+    try {
+        replaceRepositories(settings.pluginManagement.repositories, true)
+    } catch (ignored) {
+    }
+    try {
+        replaceRepositories(settings.dependencyResolutionManagement.repositories, false)
+    } catch (ignored) {
+    }
+}
+
+gradle.projectsLoaded { g ->
+    if (!useMirror) {
+        return
+    }
+    g.allprojects { project ->
+        replaceRepositories(project.buildscript.repositories, true)
+        replaceRepositories(project.repositories, false)
+    }
+}
