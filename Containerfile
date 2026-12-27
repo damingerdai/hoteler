@@ -1,4 +1,4 @@
-FROM docker.io/azul/zulu-openjdk:25.0.5.1-jdk AS builder
+FROM docker.io/azul/zulu-openjdk:26.0.2.1-jdk AS builder
 WORKDIR /app
 
 COPY gradle ./gradle
@@ -15,7 +15,7 @@ RUN ./gradlew build \
     --parallel \
     --configure-on-demand
 
-FROM docker.io/azul/zulu-openjdk:25.0.5.1-jdk
+FROM docker.io/azul/zulu-openjdk:26.0.2.1-jdk
 WORKDIR /app
 COPY --from=builder /app/build/libs/*.jar app.jar
 
