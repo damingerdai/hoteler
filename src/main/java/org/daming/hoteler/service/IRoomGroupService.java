@@ -70,7 +70,7 @@ public interface IRoomGroupService {
      * @throws org.daming.hoteler.base.exceptions.HotelerException
      *         房间不存在/已删除、分组不存在/已删除/未启用
      */
-    void assignRoom(String roomId, AssignRoomGroupRequest request, String operator);
+    String assignRoom(Long roomId, AssignRoomGroupRequest request, String operator);
 
     /**
      * 分组 dashboard 聚合查询。

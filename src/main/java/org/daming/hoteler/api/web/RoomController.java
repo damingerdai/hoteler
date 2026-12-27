@@ -8,19 +8,23 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.daming.hoteler.base.context.ThreadLocalContextHolder;
 import org.daming.hoteler.base.exceptions.HotelerException;
+import org.daming.hoteler.base.logger.LoggerManager;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
 import org.daming.hoteler.pojo.Room;
 import org.daming.hoteler.pojo.Sortable;
 import org.daming.hoteler.pojo.enums.RoomStatus;
 import org.daming.hoteler.pojo.enums.SortType;
+import org.daming.hoteler.pojo.request.AssignRoomGroupRequest;
 import org.daming.hoteler.pojo.request.CreateRoomRequest;
 import org.daming.hoteler.pojo.request.UpdateRoomRequest;
 import org.daming.hoteler.pojo.response.CommonResponse;
 import org.daming.hoteler.pojo.response.DataResponse;
 import org.daming.hoteler.pojo.response.ListPageResponse;
 import org.daming.hoteler.service.IErrorService;
+import org.daming.hoteler.service.IRoomGroupService;
 import org.daming.hoteler.service.IRoomService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,9 +53,9 @@ public class RoomController {
 
     private static final int MAX_PAGE_SIZE = 100;
 
-    private IRoomService roomService;
-
-    private IErrorService errorService;
+    private final IRoomService roomService;
+    private final IRoomGroupService roomGroupService;
+    private final IErrorService errorService;
 
     @Operation(
             summary = "创建房间",
@@ -165,16 +169,50 @@ public class RoomController {
             @ApiResponse(responseCode = "400", description = "删除失败或房间不存在",
                     content = @Content(schema = @Schema(implementation = CommonResponse.class)))
     })
-    @DeleteMapping("room/{id}")
-    public CommonResponse delete(@PathVariable long id) throws HotelerException {
-        this.roomService.delete(id);
+    @DeleteMapping("room/{roomId}")
+    public CommonResponse delete(@PathVariable long roomId) throws HotelerException {
+        this.roomService.delete(roomId);
         return new CommonResponse();
     }
 
+    @Operation(
+            summary = "将房间分配到分组",
+            description = "把房间分配到指定分组；groupId 为 null 时表示移除房间的分组关联"
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "分配成功，返回房间所属分组 ID",
+                    content = @Content(schema = @Schema(implementation = DataResponse.class))),
+            @ApiResponse(responseCode = "400", description = "请求参数无效，或房间/分组不存在、分组未启用",
+                    content = @Content(schema = @Schema(implementation = CommonResponse.class))),
+            @ApiResponse(responseCode = "401", description = "未登录或登录态已失效")
+    })
+    @PutMapping("rooms/{roomId}/group")
+    public CommonResponse assign(
+            @Parameter(description = "房间 ID", required = true, example = "1")
+            @PathVariable("roomId") Long roomId,
+            @RequestBody AssignRoomGroupRequest assignRoomGroupRequest) throws HotelerException {
+        try {
+            var context = ThreadLocalContextHolder.get();
+            var currentUser = context.getUser();
+            if (Objects.isNull(currentUser)) {
+                throw this.errorService.createHotelerException(ErrorCodeConstants.UNAUTHORIZED_ERROR_CODE);
+            }
+             this.roomGroupService.assignRoom(roomId, assignRoomGroupRequest, currentUser.getId());
+            return new CommonResponse();
+        } catch (HotelerException ex) {
+            LoggerManager.getApiLogger().error("fail to assign room group", ex);
+            throw ex;
+        } catch (Exception ex) {
+            LoggerManager.getApiLogger().error("fail to assign room group", ex);
+            throw this.errorService.createHotelerException(ErrorCodeConstants.SYSTEM_ERROR_CODEE, ex.getMessage(), ex);
+        }
+    }
 
-    public RoomController(IRoomService roomService, IErrorService errorService) {
+
+    public RoomController(IRoomService roomService, IRoomGroupService roomGroupService, IErrorService errorService) {
         super();
         this.roomService = roomService;
+        this.roomGroupService = roomGroupService;
         this.errorService = errorService;
     }
 }

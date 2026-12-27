@@ -17,12 +17,15 @@ import org.daming.hoteler.repository.jdbc.IRoomGroupDao;
 import org.daming.hoteler.service.IErrorService;
 import org.daming.hoteler.service.IRoomGroupService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.Assert;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 @Service
 public class RoomGroupServiceImpl implements IRoomGroupService {
@@ -146,8 +149,49 @@ public class RoomGroupServiceImpl implements IRoomGroupService {
     }
 
     @Override
-    public void assignRoom(String roomId, AssignRoomGroupRequest request, String operator) {
-        throw new RuntimeException("fail to assign room");
+    @Transactional
+    @CacheEvict(cacheNames = {"room", "rooms", "roomList"}, allEntries = true)
+    public String assignRoom(Long roomId, AssignRoomGroupRequest request, String operator) {
+        Assert.notNull(roomId, "roomId should not be null");
+        Assert.notNull(request, "request should not be null");
+
+        var groupId = request.getGroupId();
+        if (Objects.nonNull(groupId)) {
+            groupId = groupId.trim();
+            if (groupId.isEmpty()) {
+                throw this.badRequest("groupId must not be blank");
+            }
+            this.validateGroupId(groupId);
+        }
+
+        var room = this.roomDao.get(roomId);
+        if (Objects.isNull(room)) {
+            throw this.badRequest("room not found: " + roomId);
+        }
+
+        if (Objects.nonNull(groupId)) {
+            var group = this.roomGroupDao.get(groupId)
+                    .orElseThrow(() -> this.errorService.createHotelerException(
+                            RoomGroupErrorCodeConstants.ROOM_GROUP_ERROR_NOT_FOUND_CODE));
+            if (!group.isActive()) {
+                throw this.badRequest("room group is not active: " + groupId);
+            }
+        }
+
+        try {
+            int affected = this.roomDao.assignGroup(roomId, groupId, operator);
+            if (affected == 0) {
+                // 并发下房间可能已被删除
+                throw this.badRequest("room not found: " + roomId);
+            }
+            return groupId;
+        } catch (HotelerException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            LoggerManager.getCommonLogger().error("fail to assign room to room group", ex);
+            throw this.errorService.createHotelerException(
+                    RoomGroupErrorCodeConstants.ASSIGN_ROOM_GROUP_ERROR_CODE, ex);
+        }
     }
 
     @Override
@@ -173,6 +217,19 @@ public class RoomGroupServiceImpl implements IRoomGroupService {
     private HotelerException duplicateCodeException(String code) {
         return this.errorService.createHotelerException(
                 RoomGroupErrorCodeConstants.ROOM_GROUP_CODE_ALREADY_EXISTS_CODE, code);
+    }
+
+    private HotelerException badRequest(String message) {
+        return this.errorService.createHotelerException(
+                ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, message);
+    }
+
+    private void validateGroupId(String groupId) {
+        try {
+            UUID.fromString(groupId);
+        } catch (IllegalArgumentException ex) {
+            throw this.badRequest("groupId is invalid: " + groupId);
+        }
     }
 
     private boolean isDuplicateKey(Throwable throwable) {

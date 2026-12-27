@@ -3,8 +3,10 @@ package org.daming.hoteler.service.impl;
 import org.daming.hoteler.base.exceptions.HotelerException;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.constants.RoomGroupErrorCodeConstants;
+import org.daming.hoteler.pojo.Room;
 import org.daming.hoteler.pojo.RoomGroup;
 import org.daming.hoteler.pojo.enums.RoomGroupType;
+import org.daming.hoteler.pojo.request.AssignRoomGroupRequest;
 import org.daming.hoteler.pojo.request.CreateRoomGroupRequest;
 import org.daming.hoteler.repository.jdbc.IRoomDao;
 import org.daming.hoteler.repository.jdbc.IRoomGroupDao;
@@ -20,6 +22,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,6 +37,8 @@ class RoomGroupServiceImplTest {
     private static final String GROUP_ID = "0193b4c2-7f10-7a2b-8c3d-4e5f60718293";
 
     private static final String OPERATOR = "0193b4c2-7f10-7a2b-8c3d-4e5f60718294";
+
+    private static final long ROOM_ID = 1L;
 
     @Mock
     private IRoomGroupDao roomGroupDao;
@@ -150,5 +155,94 @@ class RoomGroupServiceImplTest {
 
         assertSame(notFound, thrown);
         verify(this.roomDao).clearGroupByGroupId(GROUP_ID, OPERATOR);
+    }
+
+    @Test
+    void assignRoomShouldAssignActiveGroup() {
+        var group = new RoomGroup();
+        group.setId(GROUP_ID);
+        group.setActive(true);
+        when(this.roomDao.get(ROOM_ID)).thenReturn(new Room().setId(ROOM_ID));
+        when(this.roomGroupDao.get(GROUP_ID)).thenReturn(Optional.of(group));
+        when(this.roomDao.assignGroup(ROOM_ID, GROUP_ID, OPERATOR)).thenReturn(1);
+
+        var result = this.roomGroupService.assignRoom(ROOM_ID, new AssignRoomGroupRequest(GROUP_ID), OPERATOR);
+
+        assertEquals(GROUP_ID, result);
+        verify(this.roomDao).assignGroup(ROOM_ID, GROUP_ID, OPERATOR);
+    }
+
+    @Test
+    void assignRoomShouldUnassignWhenGroupIdIsNull() {
+        when(this.roomDao.get(ROOM_ID)).thenReturn(new Room().setId(ROOM_ID));
+        when(this.roomDao.assignGroup(ROOM_ID, null, OPERATOR)).thenReturn(1);
+
+        var result = this.roomGroupService.assignRoom(ROOM_ID, new AssignRoomGroupRequest(null), OPERATOR);
+
+        assertNull(result);
+        verify(this.roomDao).assignGroup(ROOM_ID, null, OPERATOR);
+        verifyNoInteractions(this.roomGroupDao);
+    }
+
+    @Test
+    void assignRoomShouldThrowWhenRoomNotFound() {
+        var notFound = new HotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "room not found");
+        when(this.roomDao.get(ROOM_ID)).thenReturn(null);
+        when(this.errorService.createHotelerException(
+                ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "room not found: " + ROOM_ID)).thenReturn(notFound);
+
+        var thrown = assertThrows(HotelerException.class,
+                () -> this.roomGroupService.assignRoom(ROOM_ID, new AssignRoomGroupRequest(GROUP_ID), OPERATOR));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(this.roomGroupDao);
+    }
+
+    @Test
+    void assignRoomShouldThrowWhenGroupNotFound() {
+        var notFound = new HotelerException(RoomGroupErrorCodeConstants.ROOM_GROUP_ERROR_NOT_FOUND_CODE, "not found");
+        when(this.roomDao.get(ROOM_ID)).thenReturn(new Room().setId(ROOM_ID));
+        when(this.roomGroupDao.get(GROUP_ID)).thenReturn(Optional.empty());
+        when(this.errorService.createHotelerException(RoomGroupErrorCodeConstants.ROOM_GROUP_ERROR_NOT_FOUND_CODE))
+                .thenReturn(notFound);
+
+        var thrown = assertThrows(HotelerException.class,
+                () -> this.roomGroupService.assignRoom(ROOM_ID, new AssignRoomGroupRequest(GROUP_ID), OPERATOR));
+
+        assertSame(notFound, thrown);
+        verify(this.roomDao, never()).assignGroup(ROOM_ID, GROUP_ID, OPERATOR);
+    }
+
+    @Test
+    void assignRoomShouldThrowWhenGroupIsInactive() {
+        var badRequest = new HotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "inactive");
+        var group = new RoomGroup();
+        group.setId(GROUP_ID);
+        group.setActive(false);
+        when(this.roomDao.get(ROOM_ID)).thenReturn(new Room().setId(ROOM_ID));
+        when(this.roomGroupDao.get(GROUP_ID)).thenReturn(Optional.of(group));
+        when(this.errorService.createHotelerException(
+                ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "room group is not active: " + GROUP_ID))
+                .thenReturn(badRequest);
+
+        var thrown = assertThrows(HotelerException.class,
+                () -> this.roomGroupService.assignRoom(ROOM_ID, new AssignRoomGroupRequest(GROUP_ID), OPERATOR));
+
+        assertSame(badRequest, thrown);
+        verify(this.roomDao, never()).assignGroup(ROOM_ID, GROUP_ID, OPERATOR);
+    }
+
+    @Test
+    void assignRoomShouldThrowWhenGroupIdIsInvalid() {
+        var badRequest = new HotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "invalid groupId");
+        when(this.errorService.createHotelerException(
+                ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE, "groupId is invalid: not-a-uuid"))
+                .thenReturn(badRequest);
+
+        var thrown = assertThrows(HotelerException.class,
+                () -> this.roomGroupService.assignRoom(ROOM_ID, new AssignRoomGroupRequest("not-a-uuid"), OPERATOR));
+
+        assertSame(badRequest, thrown);
+        verifyNoInteractions(this.roomDao, this.roomGroupDao);
     }
 }

@@ -161,6 +161,37 @@ public class RoomDaoImpl implements IRoomDao {
     }
 
     @Override
+    public int assignGroup(long roomId, String groupId, String operator) {
+        var in = Instant.now();
+        var defaultOperator = Objects.requireNonNullElse(operator, DEFAULT_OPERATOR);
+        String sql;
+        Object[] params;
+        if (groupId == null) {
+            sql = """
+                UPDATE rooms
+                SET group_id = NULL, update_dt = now(), update_user = ?
+                WHERE id = ? AND deleted_at IS NULL
+            """;
+            params = new Object[] { defaultOperator, roomId };
+        } else {
+            sql = """
+                UPDATE rooms
+                SET group_id = ?::uuid, update_dt = now(), update_user = ?
+                WHERE id = ? AND deleted_at IS NULL
+            """;
+            params = new Object[] { groupId, defaultOperator, roomId };
+        }
+        try {
+            return this.jdbcTemplate.update(sql, params);
+        } catch (Exception ex) {
+            SqlLoggerUtil.logSqlException(sql, params, ex);
+            throw this.errorService.createSqlHotelerException(ex, sql);
+        } finally {
+            SqlLoggerUtil.logSql(sql, params, Duration.between(in, Instant.now()));
+        }
+    }
+
+    @Override
     public int clearGroupByGroupId(String groupId, String operator) {
         var in = Instant.now();
         var sql = """

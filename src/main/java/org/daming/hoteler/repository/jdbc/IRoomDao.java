@@ -28,6 +28,21 @@ public interface IRoomDao {
     List<Room> list();
 
     /**
+     * 更新指定房间的分组关联；{@code groupId} 为 {@code null} 时表示移除分组。
+     * 只更新未删除的房间，房间本身不删除。
+     *
+     * @param roomId 房间 ID
+     * @param groupId 分组 ID，可为 {@code null}
+     * @param operator 当前操作人，可为 {@code null}
+     * @return 受影响行数；0 表示房间不存在或已删除
+     */
+    int assignGroup(long roomId, String groupId, String operator);
+
+    default int assignGroup(long roomId, String groupId) {
+        return this.assignGroup(roomId, groupId, null);
+    }
+
+    /**
      * 清除指定分组下所有房间的分组关联（{@code rooms.group_id = NULL}），房间本身不删除。
      *
      * @param groupId 分组 ID

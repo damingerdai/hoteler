@@ -8,6 +8,7 @@ import org.daming.hoteler.pojo.Room;
 import org.daming.hoteler.pojo.Sortable;
 import org.daming.hoteler.pojo.enums.RoomStatus;
 import org.daming.hoteler.service.IErrorService;
+import org.daming.hoteler.service.IRoomGroupService;
 import org.daming.hoteler.service.IRoomService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,9 @@ class RoomControllerTest {
     private IRoomService roomService;
 
     @Mock
+    private IRoomGroupService roomGroupService;
+
+    @Mock
     private IErrorService errorService;
 
     private MockMvc mockMvc;
@@ -46,7 +50,7 @@ class RoomControllerTest {
     @BeforeEach
     void setUp() {
         this.mockMvc = MockMvcBuilders
-                .standaloneSetup(new RoomController(this.roomService, this.errorService))
+                .standaloneSetup(new RoomController(this.roomService, this.roomGroupService, this.errorService))
                 .setControllerAdvice(new HotelerExceptionHandler())
                 .setConversionService(new ApplicationConversionService())
                 .build();
