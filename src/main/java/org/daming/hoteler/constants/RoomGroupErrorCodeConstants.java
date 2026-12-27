@@ -17,4 +17,6 @@ public final class RoomGroupErrorCodeConstants {
     public static final int DELETE_ROOM_GROUP_ERROR_CODE = 1000005;
 
     public static final int ROOM_GROUP_CODE_ALREADY_EXISTS_CODE = 1000006;
+
+    public static final int ASSIGN_ROOM_GROUP_ERROR_CODE = 1000007;
 }

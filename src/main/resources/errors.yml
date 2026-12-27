@@ -62,3 +62,5 @@ errors:
     message: "Failed to delete room group"
   - code: 1000006
     message: "Room group code already exists: %s"
+  - code: 1000007
+    message: "Failed to assign room to room group"
