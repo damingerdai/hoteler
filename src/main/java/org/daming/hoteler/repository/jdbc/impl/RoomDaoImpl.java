@@ -5,6 +5,7 @@ import org.daming.hoteler.base.logger.SqlLoggerUtil;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
 import org.daming.hoteler.pojo.Room;
+import org.daming.hoteler.pojo.RoomQuery;
 import org.daming.hoteler.pojo.Sortable;
 import org.daming.hoteler.pojo.enums.RoomStatus;
 import org.daming.hoteler.pojo.enums.SortType;
@@ -52,7 +53,7 @@ public class RoomDaoImpl implements IRoomDao {
     @Override
     public Room get(long id) {
         var in = Instant.now();
-        var sql = "select id, roomname, status, price from rooms where id = ? and deleted_at is null limit 1";
+        var sql = "select id, roomname, status, price, group_id from rooms where id = ? and deleted_at is null limit 1";
         var params = new Object[] { id };
         try {
             return this.jdbcTemplate.query(sql, (rs) -> {
@@ -72,24 +73,11 @@ public class RoomDaoImpl implements IRoomDao {
 
     @Override
     public List<Room> list(Room room) {
-        var in = Instant.now();
-        var sql = "select id, roomname, status, price from rooms";
-        var params = new ArrayList<>();
-        if (Objects.nonNull(room.getStatus())) {
-            sql += " where status = ? and deleted_at is null";
-            params.add(room.getStatus().getId());
-        } else {
-            sql += " where deleted_at is null";
+        var query = new RoomQuery();
+        if (Objects.nonNull(room)) {
+            query.setStatus(room.getStatus());
         }
-        sql += " order by create_dt desc, update_dt desc";
-        try {
-            return this.jdbcTemplate.query(sql, (rs, i) -> this.convertRoomFromResultSet(rs), params.toArray());
-        } catch (Exception ex) {
-            SqlLoggerUtil.logSqlException(sql, params.toArray(), ex);
-            throw this.errorService.createSqlHotelerException(ex, sql);
-        } finally {
-            SqlLoggerUtil.logSql(sql, params.toArray(), Duration.between(in, Instant.now()));
-        }
+        return this.listByQuery(query, null, null, null);
     }
 
     @Override
@@ -99,12 +87,21 @@ public class RoomDaoImpl implements IRoomDao {
 
     @Override
     public List<Room> list(Room room, String q, Pageable pageable, Sortable sortable) throws HotelerException {
+        var query = new RoomQuery();
+        if (Objects.nonNull(room)) {
+            query.setStatus(room.getStatus());
+        }
+        return this.listByQuery(query, q, pageable, sortable);
+    }
+
+    @Override
+    public List<Room> listByQuery(RoomQuery query, String q, Pageable pageable, Sortable sortable) throws HotelerException {
         var in = Instant.now();
         var whereSql = new ArrayList<String>();
         var paramsList = new ArrayList<Object>();
-        this.appendRoomFilters(whereSql, paramsList, room, q);
+        this.appendRoomFilters(whereSql, paramsList, query, q);
 
-        var sqlBuilder = new StringBuilder("select id, roomname, status, price from rooms where ");
+        var sqlBuilder = new StringBuilder("select id, roomname, status, price, group_id from rooms where ");
         sqlBuilder.append(String.join(" and ", whereSql));
         this.appendOrderBy(sqlBuilder, sortable);
         if (Objects.nonNull(pageable)) {
@@ -127,10 +124,19 @@ public class RoomDaoImpl implements IRoomDao {
 
     @Override
     public int count(Room room, String q) throws HotelerException {
+        var query = new RoomQuery();
+        if (Objects.nonNull(room)) {
+            query.setStatus(room.getStatus());
+        }
+        return this.countByQuery(query, q);
+    }
+
+    @Override
+    public int countByQuery(RoomQuery query, String q) throws HotelerException {
         var in = Instant.now();
         var whereSql = new ArrayList<String>();
         var paramsList = new ArrayList<Object>();
-        this.appendRoomFilters(whereSql, paramsList, room, q);
+        this.appendRoomFilters(whereSql, paramsList, query, q);
 
         var sql = "select count(*) from rooms where " + String.join(" and ", whereSql);
         var params = paramsList.toArray();
@@ -148,7 +154,7 @@ public class RoomDaoImpl implements IRoomDao {
     @Override
     public List<Room> list() {
         var in = Instant.now();
-        var sql = "select id, roomname, status, price from rooms where deleted_at is null order by create_dt desc, update_dt desc";
+        var sql = "select id, roomname, status, price, group_id from rooms where deleted_at is null order by create_dt desc, update_dt desc";
         try {
             return this.jdbcTemplate.query(sql, (rs, i) -> this.convertRoomFromResultSet(rs));
         } catch (Exception ex) {
@@ -211,11 +217,18 @@ public class RoomDaoImpl implements IRoomDao {
         }
     }
 
-    private void appendRoomFilters(List<String> whereSql, List<Object> params, Room room, String q) {
+    private void appendRoomFilters(List<String> whereSql, List<Object> params, RoomQuery query, String q) {
         whereSql.add("deleted_at is null");
-        if (Objects.nonNull(room) && Objects.nonNull(room.getStatus())) {
+        if (Objects.nonNull(query) && Objects.nonNull(query.getStatus())) {
             whereSql.add("status = ?");
-            params.add(room.getStatus().getId());
+            params.add(query.getStatus().getId());
+        }
+        if (Objects.nonNull(query) && Objects.nonNull(query.getGroupId()) && !query.getGroupId().isBlank()) {
+            whereSql.add("group_id = ?::uuid");
+            params.add(query.getGroupId().trim());
+        }
+        if (Objects.nonNull(query) && Boolean.TRUE.equals(query.getUngrouped())) {
+            whereSql.add("group_id is null");
         }
         if (Objects.nonNull(q) && !q.isBlank()) {
             whereSql.add("roomname ilike ? escape '\\'");
@@ -268,7 +281,8 @@ public class RoomDaoImpl implements IRoomDao {
                 .setId(rs.getLong("id"))
                 .setRoomname(rs.getString("roomname"))
                 .setStatus(RoomStatus.getInstance(rs.getInt("status")))
-                .setPrice(rs.getDouble("price"));
+                .setPrice(rs.getDouble("price"))
+                .setGroupId(rs.getString("group_id"));
         return room;
     }
 

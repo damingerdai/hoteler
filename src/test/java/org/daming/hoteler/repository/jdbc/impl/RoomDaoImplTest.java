@@ -4,6 +4,7 @@ import org.daming.hoteler.base.exceptions.HotelerException;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
 import org.daming.hoteler.pojo.Room;
+import org.daming.hoteler.pojo.RoomQuery;
 import org.daming.hoteler.pojo.Sortable;
 import org.daming.hoteler.pojo.enums.RoomStatus;
 import org.daming.hoteler.service.IErrorService;
@@ -48,7 +49,7 @@ class RoomDaoImplTest {
         this.roomDao.list(room, "101", pageable, sortable);
 
         verify(this.jdbcTemplate).query(
-                eq("select id, roomname, status, price from rooms where deleted_at is null and status = ? "
+                eq("select id, roomname, status, price, group_id from rooms where deleted_at is null and status = ? "
                         + "and roomname ilike ? escape '\\' order by price ASC, id asc limit ? offset ?"),
                 any(RowMapper.class),
                 eq(RoomStatus.InUsed.getId()),
@@ -65,7 +66,7 @@ class RoomDaoImplTest {
         this.roomDao.list(null, " 50%_off\\ ", null, sortable);
 
         verify(this.jdbcTemplate).query(
-                eq("select id, roomname, status, price from rooms where deleted_at is null "
+                eq("select id, roomname, status, price, group_id from rooms where deleted_at is null "
                         + "and roomname ilike ? escape '\\' order by create_dt desc, update_dt desc"),
                 any(RowMapper.class),
                 eq("%50\\%\\_off\\\\%"));
@@ -84,6 +85,36 @@ class RoomDaoImplTest {
                 eq(Integer.class),
                 eq(RoomStatus.NoUse.getId()),
                 eq("%101%"));
+    }
+
+    @Test
+    void listShouldFilterByGroupIdAndStatus() {
+        var groupId = "550e8400-e29b-41d4-a716-446655440000";
+        var query = new RoomQuery().setStatus(RoomStatus.NoUse).setGroupId(groupId);
+
+        this.roomDao.listByQuery(query, null, new Pageable(1, 10), new Sortable());
+
+        verify(this.jdbcTemplate).query(
+                eq("select id, roomname, status, price, group_id from rooms where deleted_at is null "
+                        + "and status = ? and group_id = ?::uuid order by create_dt desc, update_dt desc limit ? offset ?"),
+                any(RowMapper.class),
+                eq(RoomStatus.NoUse.getId()),
+                eq(groupId),
+                eq(10),
+                eq(0));
+    }
+
+    @Test
+    void countShouldFilterUngroupedRooms() {
+        var query = new RoomQuery().setUngrouped(true);
+
+        var count = this.roomDao.countByQuery(query, null);
+
+        assertEquals(0, count);
+        verify(this.jdbcTemplate).queryForObject(
+                eq("select count(*) from rooms where deleted_at is null and group_id is null"),
+                eq(Integer.class),
+                any(Object[].class));
     }
 
     @Test

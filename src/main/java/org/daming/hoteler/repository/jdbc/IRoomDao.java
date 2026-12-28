@@ -3,6 +3,7 @@ package org.daming.hoteler.repository.jdbc;
 import org.daming.hoteler.base.exceptions.HotelerException;
 import org.daming.hoteler.pojo.Pageable;
 import org.daming.hoteler.pojo.Room;
+import org.daming.hoteler.pojo.RoomQuery;
 import org.daming.hoteler.pojo.Sortable;
 
 import java.util.List;
@@ -23,7 +24,11 @@ public interface IRoomDao {
 
     List<Room> list(Room room, String q, Pageable pageable, Sortable sortable) throws HotelerException;
 
+    List<Room> listByQuery(RoomQuery query, String q, Pageable pageable, Sortable sortable) throws HotelerException;
+
     int count(Room room, String q) throws HotelerException;
+
+    int countByQuery(RoomQuery query, String q) throws HotelerException;
 
     List<Room> list();
 
