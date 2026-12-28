@@ -3,6 +3,7 @@ package org.daming.hoteler.service;
 import org.daming.hoteler.base.exceptions.HotelerException;
 import org.daming.hoteler.pojo.Pageable;
 import org.daming.hoteler.pojo.Room;
+import org.daming.hoteler.pojo.RoomQuery;
 import org.daming.hoteler.pojo.Sortable;
 import org.daming.hoteler.pojo.enums.RoomStatus;
 
@@ -28,7 +29,11 @@ public interface IRoomService {
 
     List<Room> list(Room room, String q, Pageable pageable, Sortable sortable) throws HotelerException;
 
+    List<Room> listByQuery(RoomQuery query, String q, Pageable pageable, Sortable sortable) throws HotelerException;
+
     int count(Room room, String q) throws HotelerException;
+
+    int countByQuery(RoomQuery query, String q) throws HotelerException;
 
     List<Room> list() throws HotelerException;
 

@@ -14,6 +14,7 @@ import org.daming.hoteler.base.logger.LoggerManager;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
 import org.daming.hoteler.pojo.Room;
+import org.daming.hoteler.pojo.RoomQuery;
 import org.daming.hoteler.pojo.Sortable;
 import org.daming.hoteler.pojo.enums.RoomStatus;
 import org.daming.hoteler.pojo.enums.SortType;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * room controller
@@ -97,7 +99,8 @@ public class RoomController {
 
     @Operation(
             summary = "获取房间列表",
-            description = "支持按房间状态过滤、房间名称模糊查询（q）及分页、排序查询房间列表"
+            description = "支持按房间状态、所属分组（groupId）或未分组（ungrouped=true）过滤，"
+                    + "以及房间名称模糊查询（q）、分页、排序查询房间列表"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "查询成功",
@@ -118,7 +121,11 @@ public class RoomController {
             @Parameter(description = "排序方式（ASC/DESC）", example = "desc")
             @RequestParam(required = false, defaultValue = "desc") SortType sortType,
             @Parameter(description = "模糊查询关键字，按房间名称匹配", example = "101")
-            @RequestParam(required = false) String q) {
+            @RequestParam(required = false) String q,
+            @Parameter(description = "房间所属分组 ID（可选）", example = "550e8400-e29b-41d4-a716-446655440000")
+            @RequestParam(required = false) String groupId,
+            @Parameter(description = "是否仅查询未分组房间（可选）", example = "true")
+            @RequestParam(required = false) Boolean ungrouped) {
         var actualPageNo = Objects.requireNonNullElse(pageNo, 1);
         var actualPageSize = Objects.requireNonNullElse(pageSize, 10);
         if (actualPageNo < 1) {
@@ -129,16 +136,41 @@ public class RoomController {
             throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE,
                     "pageSize must be between 1 and " + MAX_PAGE_SIZE);
         }
+        var normalizedGroupId = groupId;
+        if (Objects.nonNull(normalizedGroupId)) {
+            normalizedGroupId = normalizedGroupId.trim();
+            if (normalizedGroupId.isEmpty()) {
+                throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE,
+                        "groupId must not be blank");
+            }
+            try {
+                UUID.fromString(normalizedGroupId);
+            } catch (IllegalArgumentException ex) {
+                throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE,
+                        "groupId is invalid: " + normalizedGroupId);
+            }
+        }
+        var filterUngrouped = Boolean.TRUE.equals(ungrouped);
+        if (filterUngrouped && Objects.nonNull(normalizedGroupId)) {
+            throw this.errorService.createHotelerException(ErrorCodeConstants.BAD_REQUEST_ERROR_CODEE,
+                    "groupId and ungrouped cannot be used together");
+        }
 
-        var room = new Room();
-        status.ifPresent(room::setStatus);
+        var query = new RoomQuery();
+        status.ifPresent(query::setStatus);
+        if (Objects.nonNull(normalizedGroupId)) {
+            query.setGroupId(normalizedGroupId);
+        }
+        if (filterUngrouped) {
+            query.setUngrouped(true);
+        }
         var pageable = new Pageable(actualPageNo, actualPageSize);
         var sortable = new Sortable();
         sortable.setOrderBy(orderBy);
         sortable.setOrderDir(Objects.requireNonNullElse(sortType, SortType.DESC).name().toLowerCase());
         var keyword = Objects.nonNull(q) && !q.isBlank() ? q.trim() : null;
-        var rooms = this.roomService.list(room, keyword, pageable, sortable);
-        var count = this.roomService.count(room, keyword);
+        var rooms = this.roomService.listByQuery(query, keyword, pageable, sortable);
+        var count = this.roomService.countByQuery(query, keyword);
         return new ListPageResponse<>(rooms, count);
     }
 
