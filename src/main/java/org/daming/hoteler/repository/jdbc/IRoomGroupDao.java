@@ -128,8 +128,8 @@ public interface IRoomGroupDao {
     /**
      * 分组 dashboard 聚合查询。
      *
-     * <p>聚合在 SQL 中完成（{@code COUNT ... FILTER} / {@code GROUP BY}），
-     * 不把房间加载到内存。排除已删除的分组和房间。</p>
+     * <p>状态汇总在 SQL 中完成（{@code COUNT ... FILTER} / {@code GROUP BY}），
+     * 房间列表通过按分组过滤的 SQL 查询后附加到对应行。排除已删除的分组和房间。</p>
      *
      * @param type   类型过滤，可为 {@code null}
      * @param active 启用状态过滤，可为 {@code null}
