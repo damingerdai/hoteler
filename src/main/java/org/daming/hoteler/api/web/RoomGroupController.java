@@ -13,6 +13,8 @@ import org.daming.hoteler.base.exceptions.HotelerException;
 import org.daming.hoteler.base.logger.LoggerManager;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
+import org.daming.hoteler.pojo.Room;
+import org.daming.hoteler.pojo.RoomGroupDashboardRow;
 import org.daming.hoteler.pojo.RoomGroupWithCountRow;
 import org.daming.hoteler.pojo.enums.RoomGroupType;
 import org.daming.hoteler.pojo.request.CreateRoomGroupRequest;
@@ -20,6 +22,9 @@ import org.daming.hoteler.pojo.request.UpdateRoomGroupRequest;
 import org.daming.hoteler.pojo.response.CommonResponse;
 import org.daming.hoteler.pojo.response.DataResponse;
 import org.daming.hoteler.pojo.response.ListPageResponse;
+import org.daming.hoteler.pojo.response.RoomGroupDashboardGroup;
+import org.daming.hoteler.pojo.response.RoomGroupDashboardResponse;
+import org.daming.hoteler.pojo.response.RoomGroupDashboardSummary;
 import org.daming.hoteler.service.IErrorService;
 import org.daming.hoteler.service.IRoomGroupService;
 import org.springframework.validation.annotation.Validated;
@@ -33,6 +38,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 @RestController
@@ -182,6 +189,53 @@ public class RoomGroupController {
 
 
     @Operation(
+            summary = "查询分组 dashboard",
+            description = "按房型分组返回分组信息、房间状态汇总及房间列表，排除已删除的分组与房间"
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "查询成功",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = DataResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "查询参数不合法",
+                    content = @Content(mediaType = "application/json")
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "未登录或登录态已失效",
+                    content = @Content(mediaType = "application/json")
+            )
+    })
+    @GetMapping("/dashboard")
+    public DataResponse<List<RoomGroupDashboardResponse>> dashboard(
+            @Parameter(
+                    description = "房型分组类型（支持 FLOOR/floor、ZONE/zone）",
+                    schema = @Schema(implementation = RoomGroupType.class),
+                    example = "FLOOR"
+            )
+            @RequestParam(name = "type", required = false) RoomGroupType roomGroupType,
+            @Parameter(description = "是否启用", example = "true")
+            @RequestParam(name = "active", required = false) Boolean active) {
+        try {
+            var rows = this.roomGroupService.dashboard(roomGroupType, active);
+            var data = rows.stream().map(this::toDashboardResponse).toList();
+            return DataResponse.ok(data);
+        } catch (HotelerException ex) {
+            LoggerManager.getApiLogger().error("fail to query room group dashboard", ex);
+            throw ex;
+        } catch (Exception ex) {
+            LoggerManager.getApiLogger().error("fail to query room group dashboard", ex);
+            throw errorService.createHotelerException(ErrorCodeConstants.SYSTEM_ERROR_CODEE, ex.getMessage(), ex);
+        }
+    }
+
+    @Operation(
             summary = "删除房型分组",
             description = "根据房型分组 ID 删除指定的房型分组，操作人取自当前登录上下文"
     )
@@ -284,6 +338,26 @@ public class RoomGroupController {
             LoggerManager.getApiLogger().error("fail to list room group", ex);
             throw errorService.createHotelerException(ErrorCodeConstants.SYSTEM_ERROR_CODEE, ex.getMessage(), ex);
         }
+    }
+
+    private RoomGroupDashboardResponse toDashboardResponse(RoomGroupDashboardRow row) {
+        var group = new RoomGroupDashboardGroup()
+                .setId(row.getGroupId())
+                .setType(Objects.isNull(row.getType()) ? null : RoomGroupType.fromCode(row.getType()))
+                .setCode(row.getCode())
+                .setName(row.getName())
+                .setSortOrder(row.getSortOrder());
+        var summary = new RoomGroupDashboardSummary()
+                .setTotal(row.getTotal())
+                .setVacant(row.getVacant())
+                .setReserved(row.getReserved())
+                .setOccupied(row.getOccupied())
+                .setCleaning(row.getCleaning());
+        var rooms = Objects.isNull(row.getRooms()) ? new ArrayList<Room>() : row.getRooms();
+        return new RoomGroupDashboardResponse()
+                .setGroup(group)
+                .setSummary(summary)
+                .setRooms(rooms);
     }
 
     public RoomGroupController(IRoomGroupService roomGroupService, IErrorService errorService) {

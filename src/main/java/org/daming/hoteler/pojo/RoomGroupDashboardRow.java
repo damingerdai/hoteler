@@ -2,6 +2,8 @@ package org.daming.hoteler.pojo;
 
 import org.apache.commons.lang3.builder.ToStringBuilder;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 public class RoomGroupDashboardRow {
@@ -25,6 +27,8 @@ public class RoomGroupDashboardRow {
     private int occupied;
 
     private int cleaning;
+
+    private List<Room> rooms = new ArrayList<>();
 
     public String getGroupId() {
         return groupId;
@@ -106,6 +110,14 @@ public class RoomGroupDashboardRow {
         this.cleaning = cleaning;
     }
 
+    public List<Room> getRooms() {
+        return rooms;
+    }
+
+    public void setRooms(List<Room> rooms) {
+        this.rooms = rooms == null ? new ArrayList<>() : rooms;
+    }
+
     public RoomGroupDashboardRow() {
     }
 
@@ -125,12 +137,12 @@ public class RoomGroupDashboardRow {
     @Override
     public boolean equals(Object o) {
         if (!(o instanceof RoomGroupDashboardRow that)) return false;
-        return sortOrder == that.sortOrder && total == that.total && vacant == that.vacant && reserved == that.reserved && occupied == that.occupied && cleaning == that.cleaning && Objects.equals(groupId, that.groupId) && Objects.equals(type, that.type) && Objects.equals(code, that.code) && Objects.equals(name, that.name);
+        return sortOrder == that.sortOrder && total == that.total && vacant == that.vacant && reserved == that.reserved && occupied == that.occupied && cleaning == that.cleaning && Objects.equals(groupId, that.groupId) && Objects.equals(type, that.type) && Objects.equals(code, that.code) && Objects.equals(name, that.name) && Objects.equals(rooms, that.rooms);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(groupId, type, code, name, sortOrder, total, vacant, reserved, occupied, cleaning);
+        return Objects.hash(groupId, type, code, name, sortOrder, total, vacant, reserved, occupied, cleaning, rooms);
     }
 
     @Override
@@ -146,6 +158,7 @@ public class RoomGroupDashboardRow {
                 .append("reserved", reserved)
                 .append("occupied", occupied)
                 .append("cleaning", cleaning)
+                .append("rooms", rooms)
                 .toString();
     }
 }

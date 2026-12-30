@@ -3,12 +3,14 @@ package org.daming.hoteler.repository.jdbc.impl;
 import org.daming.hoteler.base.logger.SqlLoggerUtil;
 import org.daming.hoteler.constants.ErrorCodeConstants;
 import org.daming.hoteler.pojo.Pageable;
+import org.daming.hoteler.pojo.Room;
 import org.daming.hoteler.pojo.RoomGroup;
 import org.daming.hoteler.pojo.RoomGroupDashboardRow;
 import org.daming.hoteler.pojo.RoomGroupWithCountRow;
 import org.daming.hoteler.pojo.converter.RoomGroupConverter;
 import org.daming.hoteler.pojo.dto.RoomGroupRow;
 import org.daming.hoteler.pojo.enums.RoomGroupType;
+import org.daming.hoteler.pojo.enums.RoomStatus;
 import org.daming.hoteler.repository.jdbc.AbstractBaseDao;
 import org.daming.hoteler.repository.jdbc.IRoomGroupDao;
 import org.daming.hoteler.service.IErrorService;
@@ -25,7 +27,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -338,8 +342,9 @@ public class RoomGroupDaoImpl extends AbstractBaseDao<RoomGroup> implements IRoo
         sqlBuilder.append(" ORDER BY rg.sort_order ASC, rg.code ASC");
         var sql = sqlBuilder.toString();
         var params = args.toArray();
+        List<RoomGroupDashboardRow> rows;
         try {
-            return this.getJdbcTemplate().query(sql, (rs, i) -> {
+            rows = this.getJdbcTemplate().query(sql, (rs, i) -> {
                 var row = new RoomGroupDashboardRow();
                 row.setGroupId(rs.getString("id"));
                 row.setType(rs.getString("type"));
@@ -358,6 +363,56 @@ public class RoomGroupDaoImpl extends AbstractBaseDao<RoomGroup> implements IRoo
             throw this.errorService.createHotelerException(ErrorCodeConstants.SQL_ERROR_CODE, new Object[] { sql }, ex);
         } finally {
             SqlLoggerUtil.logSql(sql, params, Duration.between(in, Instant.now()));
+        }
+        if (rows == null || rows.isEmpty()) {
+            return rows == null ? new ArrayList<>() : rows;
+        }
+
+        Map<String, List<Room>> roomsByGroup = new HashMap<>();
+        for (var room : this.listDashboardRooms(type, active)) {
+            roomsByGroup.computeIfAbsent(room.getGroupId(), key -> new ArrayList<>()).add(room);
+        }
+        for (var row : rows) {
+            row.setRooms(roomsByGroup.getOrDefault(row.getGroupId(), new ArrayList<>()));
+        }
+        return rows;
+    }
+
+    private List<Room> listDashboardRooms(RoomGroupType type, Boolean active) {
+        var in = Instant.now();
+        var sqlBuilder = new StringBuilder("SELECT r.id, r.roomname, r.status, r.price, r.group_id ");
+        sqlBuilder.append(" FROM rooms r ");
+        sqlBuilder.append(" INNER JOIN room_groups rg ON rg.id = r.group_id ");
+        sqlBuilder.append(" WHERE r.deleted_at IS NULL AND rg.deleted_at IS NULL ");
+        List<Object> args = new ArrayList<>();
+        appendFilter(sqlBuilder, args, type, active, "rg.");
+        sqlBuilder.append(" ORDER BY rg.sort_order ASC, rg.code ASC, r.roomname ASC, r.id ASC");
+        var sql = sqlBuilder.toString();
+        var params = args.toArray();
+        try {
+            return this.getJdbcTemplate().query(sql, (rs, i) -> this.toRoom(rs), params);
+        } catch (Exception ex) {
+            SqlLoggerUtil.logSqlException(sql, params, ex);
+            throw this.errorService.createHotelerException(ErrorCodeConstants.SQL_ERROR_CODE, new Object[] { sql }, ex);
+        } finally {
+            SqlLoggerUtil.logSql(sql, params, Duration.between(in, Instant.now()));
+        }
+    }
+
+    private Room toRoom(ResultSet rs) throws SQLException {
+        return new Room()
+                .setId(rs.getLong("id"))
+                .setRoomname(rs.getString("roomname"))
+                .setStatus(this.toRoomStatus(rs.getInt("status")))
+                .setPrice(rs.getDouble("price"))
+                .setGroupId(rs.getString("group_id"));
+    }
+
+    private RoomStatus toRoomStatus(int id) {
+        try {
+            return RoomStatus.getInstance(id);
+        } catch (RuntimeException ex) {
+            return null;
         }
     }
 
